@@ -254,7 +254,10 @@ void ExpandMatrix(T *target, const GLfloat *value)
         }
     }
 
-    memcpy(target, staging, kDstFlatSize * sizeof(T));
+    // HLSL can pack the next uniform into the last register's unused components.
+    const int copySize =
+        GetFlattenedIndex<colsDst, rowsDst, IsDstColumnMajor>(colsSrc - 1, rowsSrc - 1) + 1;
+    memcpy(target, staging, copySize * sizeof(T));
 }
 
 template <bool IsSrcColumMajor,
