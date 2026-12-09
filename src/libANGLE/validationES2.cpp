@@ -3301,6 +3301,13 @@ bool ValidateCopyTextureCHROMIUM(const Context *context,
         return false;
     }
 
+    if (source == dest)
+    {
+        context->validationError(entryPoint, GL_INVALID_OPERATION,
+                                 kInvalidSourceTextureSameAsDestTexture);
+        return false;
+    }
+
     if (!IsValidCopyTextureDestinationTarget(context, dest->getType(), destTarget))
     {
         context->validationError(entryPoint, GL_INVALID_VALUE, kInvalidDestinationTextureType);
@@ -3424,6 +3431,13 @@ bool ValidateCopySubTextureCHROMIUM(const Context *context,
     if (dest == nullptr)
     {
         context->validationError(entryPoint, GL_INVALID_VALUE, kInvalidDestinationTexture);
+        return false;
+    }
+
+    if (source == dest && sourceLevel == destLevel)
+    {
+        context->validationError(entryPoint, GL_INVALID_OPERATION,
+                                 kInvalidSourceTextureSameAsDestTexture);
         return false;
     }
 

@@ -369,6 +369,7 @@ MSG kInvalidShadingRate = "Invalid shading rate.";
 MSG kInvalidSourceTexture = "Source texture is not a valid texture object.";
 MSG kInvalidSourceTextureInternalFormat = "Source texture internal format is invalid.";
 MSG kInvalidSourceTextureLevel = "Invalid source texture level.";
+MSG kInvalidSourceTextureSameAsDestTexture = "Source and destination textures must be different for this copy.";
 MSG kInvalidSourceTextureSize = "Invalid source texture height or width.";
 MSG kInvalidSourceTextureType = "Source texture must be a valid texture type.";
 MSG kInvalidStencil = "Invalid stencil.";
