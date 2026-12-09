@@ -9,6 +9,7 @@
 
 #include "libANGLE/renderer/d3d/d3d11/Image11.h"
 
+#include "common/mathutil.h"
 #include "common/utilities.h"
 #include "image_util/loadimage.h"
 #include "libANGLE/Context.h"
@@ -405,7 +406,8 @@ angle::Result Image11::copyFromFramebuffer(const gl::Context *context,
     // This format requires conversion, so we must copy the texture to staging and manually convert
     // via readPixels
     D3D11_MAPPED_SUBRESOURCE mappedImage;
-    ANGLE_TRY(map(context, D3D11_MAP_WRITE, &mappedImage));
+    ANGLE_TRY(map(context, D3D11_MAP_READ_WRITE, &mappedImage));
+    d3d11::ScopedUnmapper<Image11> unmapper(this);
 
     // determine the offset coordinate into the destination buffer
     const auto &dxgiFormatInfo = d3d11::GetDXGIFormatSizeInfo(mDXGIFormat);
@@ -419,39 +421,36 @@ angle::Result Image11::copyFromFramebuffer(const gl::Context *context,
     const auto &destD3D11Format =
         d3d11::Format::Get(mInternalFormat, mRenderer->getRenderer11DeviceCaps());
 
-    auto loadFunction    = destD3D11Format.getLoadFunctions()(destFormatInfo.type);
-    angle::Result result = angle::Result::Continue;
+    auto loadFunction = destD3D11Format.getLoadFunctions()(destFormatInfo.type);
     if (loadFunction.requiresConversion)
     {
-        size_t bufferSize = destFormatInfo.pixelBytes * sourceArea.width * sourceArea.height;
+        const angle::CheckedNumeric<GLuint> rowPitch =
+            angle::CheckedNumeric<GLuint>(destFormatInfo.pixelBytes) * sourceArea.width;
+        const angle::CheckedNumeric<size_t> bufferSize =
+            angle::CheckedNumeric<size_t>(rowPitch) * sourceArea.height;
+        ANGLE_CHECK_GL_ALLOC(context11, rowPitch.IsValid() && bufferSize.IsValid());
+
         angle::MemoryBuffer *memoryBuffer = nullptr;
-        result = mRenderer->getScratchMemoryBuffer(context11, bufferSize, &memoryBuffer);
+        ANGLE_TRY(mRenderer->getScratchMemoryBuffer(context11, bufferSize.ValueOrDie(),
+                                                    &memoryBuffer));
+        memoryBuffer->fill(0);
+        ANGLE_TRY(mRenderer->readFromAttachment(
+            context, *srcAttachment, sourceArea, destFormatInfo.format, destFormatInfo.type,
+            rowPitch.ValueOrDie(), gl::PixelPackState(), memoryBuffer->data()));
 
-        if (result == angle::Result::Continue)
-        {
-            GLuint memoryBufferRowPitch = destFormatInfo.pixelBytes * sourceArea.width;
-
-            result = mRenderer->readFromAttachment(
-                context, *srcAttachment, sourceArea, destFormatInfo.format, destFormatInfo.type,
-                memoryBufferRowPitch, gl::PixelPackState(), memoryBuffer->data());
-
-            loadFunction.loadFunction(context11->getImageLoadContext(), sourceArea.width,
-                                      sourceArea.height, 1, memoryBuffer->data(),
-                                      memoryBufferRowPitch, 0, dataOffset, mappedImage.RowPitch,
-                                      mappedImage.DepthPitch);
-        }
+        loadFunction.loadFunction(context11->getImageLoadContext(), sourceArea.width,
+                                  sourceArea.height, 1, memoryBuffer->data(), rowPitch.ValueOrDie(),
+                                  0, dataOffset, mappedImage.RowPitch, mappedImage.DepthPitch);
     }
     else
     {
-        result = mRenderer->readFromAttachment(
+        ANGLE_TRY(mRenderer->readFromAttachment(
             context, *srcAttachment, sourceArea, destFormatInfo.format, destFormatInfo.type,
-            mappedImage.RowPitch, gl::PixelPackState(), dataOffset);
+            mappedImage.RowPitch, gl::PixelPackState(), dataOffset));
     }
 
-    unmap();
     mDirty = true;
-
-    return result;
+    return angle::Result::Continue;
 }
 
 angle::Result Image11::copyWithoutConversion(const gl::Context *context,
